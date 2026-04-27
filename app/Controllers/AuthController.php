@@ -23,12 +23,14 @@ class AuthController extends BaseController
         if ($username == $dataUser['username']) {
             if (md5($password) == $dataUser['password']) {
                 session()->set([
-                    'username' => $dataUser['username'],
-                    'role' => $dataUser['role'],
-                    'isLoggedIn' => TRUE
-                ]);
+                'username' => $dataUser['username'],
+                'role' => $dataUser['role'],
+                'email' => 'april@gmail.com',
+                'isLoggedIn' => TRUE,
+                'login_time' => date('Y-m-d H:i:s')
+            ]);
 
-                return redirect()->to(base_url('/'));
+                return redirect()->to('/profile');
             } else {
                 session()->setFlashdata('failed', 'Username & Password Salah');
                 return redirect()->back();
