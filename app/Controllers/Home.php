@@ -14,6 +14,7 @@ class Home extends BaseController
 
     public function index()
     {
+        helper(['number', 'form']);
         $products = $this->productModel->findAll();
         $data['products'] = $products;
 
