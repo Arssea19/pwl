@@ -58,7 +58,7 @@
         <?= form_close() ?> 
     </div>
     <div class="col-lg-6">
-       <table class="table">
+        <table class="table">
         <thead>
             <tr>
                 <th scope="col">Nama</th>
@@ -73,7 +73,7 @@
                 foreach ($items as $index => $item) :
             ?>
                     <tr>
-                        <td><?= $item['name'] ?></td>
+                        <td><?= esc($item['name']) ?></td>
                         <td><?= number_to_currency($item['price'], 'IDR') ?></td>
                         <td><?= $item['qty'] ?></td>
                         <td><?= number_to_currency($item['price'] * $item['qty'], 'IDR') ?></td>
@@ -87,16 +87,36 @@
                 <td>Subtotal</td>
                 <td><?= number_to_currency($total, 'IDR') ?></td>
             </tr>
+
             <tr>
                 <td colspan="2"></td>
-                <td>Total</td>
-                <td><span id="total"><?= number_to_currency($total, 'IDR') ?></span></td>
+                <td style="color:red">Diskon</td>
+                <td style="color:red">
+                    - <span id="diskon">IDR 0</span>
+                </td>
+            </tr>
+
+            <tr>
+                <td colspan="2"></td>
+                <td>Ongkir</td>
+                <td>
+                    <span id="ongkir_view">IDR 0</span>
+                </td>
+            </tr>
+
+            <tr>
+                <td colspan="2"></td>
+                <td><b>Grand Total</b></td>
+                <td>
+                    <b><span id="total"><?= number_to_currency($total, 'IDR') ?></span></b>
+                </td>
             </tr>
         </tbody>
         </table>
     </div>
 </div>
 <?= $this->endSection() ?>
+
 <?= $this->section('script') ?>
 <script>
 $(document).ready(function() {
@@ -105,16 +125,38 @@ $(document).ready(function() {
     hitungTotal();
 
     function hitungTotal() {
-        let total = subtotal + ongkir;
+        let totalUnit = 0;
 
-    $("#ongkir").val(ongkir);
-    $("#total").text(`IDR ${total.toLocaleString('id-ID')}`);
-    $("#total_harga").val(total);
+        <?php if(!empty($items)): ?>
+            <?php foreach ($items as $item) : ?>
+                totalUnit += <?= (int)$item['qty'] ?>;
+            <?php endforeach; ?>
+        <?php endif; ?>
+
+        let diskon = 0;
+
+        if (totalUnit == 2) {
+            diskon = subtotal * 0.05;
+        }
+        else if (totalUnit >= 3 && totalUnit <= 4) {
+            diskon = subtotal * 0.10;
+        }
+        else if (totalUnit >= 5) {
+            diskon = subtotal * 0.15;
+        }
+
+        let total = subtotal - diskon + ongkir;
+
+        $("#ongkir").val(ongkir);
+        $("#ongkir_view").text(`IDR ${ongkir.toLocaleString('id-ID')}`);
+        $("#diskon").text(`IDR ${diskon.toLocaleString('id-ID')}`);
+        $("#total").text(`IDR ${total.toLocaleString('id-ID')}`);
+        $("#total_harga").val(total);
     }
 
-	$('#kelurahan').select2({
-	    placeholder: 'Cari daerah tujuan',
-	    minimumInputLength: 3,
+    $('#kelurahan').select2({
+        placeholder: 'Cari daerah tujuan',
+        minimumInputLength: 3,
         ajax: {
             url: '<?= site_url('ajax/destinations') ?>',
             dataType: 'json',
@@ -129,14 +171,14 @@ $(document).ready(function() {
             },
             cache: true
         } 
-	});
+    });
 
     $("#kelurahan").on('change', function () {
-    let id_kelurahan = $(this).val();
+        let id_kelurahan = $(this).val();
 
-    $("#layanan").empty();
-    ongkir = 0;
-    hitungTotal(); 
+        $("#layanan").empty();
+        ongkir = 0;
+        hitungTotal(); 
 
         $.ajax({
             url: "<?= site_url('ajax/costs') ?>", 
@@ -145,6 +187,9 @@ $(document).ready(function() {
                 destination: id_kelurahan
             },
             success: function (data) { 
+                // Menambahkan opsi default kosong/pilih layanan terlebih dahulu
+                $("#layanan").append('<option value="0">-- Pilih Layanan Pengiriman --</option>');
+                
                 data.forEach(function (item) {
                     $("#layanan").append(
                         $('<option>', {
@@ -158,8 +203,8 @@ $(document).ready(function() {
     });
 
     $("#layanan").on('change', function() {
-    ongkir = parseInt($(this).val());
-    hitungTotal();
+        ongkir = parseInt($(this).val()) || 0;
+        hitungTotal();
     }); 
 });
 </script>

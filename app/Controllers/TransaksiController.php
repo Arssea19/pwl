@@ -41,7 +41,7 @@ class TransaksiController extends BaseController
             'price'   => $this->request->getPost('harga'),
             'name'    => $this->request->getPost('nama'),
             'options' => [
-            'foto' => $this->request->getPost('foto')
+                'foto' => $this->request->getPost('foto')
             ]
         ]);
         
@@ -100,15 +100,25 @@ class TransaksiController extends BaseController
 
     public function checkout()
     {  
+        // Memuat helper diskon agar bisa dipakai di view checkout secara realtime
+        helper('diskon');
+
         $service = new RajaOngkirService();
         $response = $service->getDestination('semarang');
         $response2 = $service->getCost('64999','65042','1000','jne');
 
+        // Hitung total unit dari item yang ada di cart
+        $total_unit = 0;
+        foreach ($this->cart->contents() as $item) {
+            $total_unit += $item['qty'];
+        }
+
         $data = [
-            'items' => $this->cart->contents(),
-            'total' => $this->cart->total() ,
-            'response' => $response,
-            'response2' => $response2
+            'items'      => $this->cart->contents(),
+            'total'      => $this->cart->total(),
+            'total_unit' => $total_unit, // Dikirim ke view jika dibutuhkan
+            'response'   => $response,
+            'response2'  => $response2
         ];
 
         return view('v_checkout', $data);
@@ -169,21 +179,36 @@ class TransaksiController extends BaseController
             return redirect()->back();
         }
 
+        // Panggil helper diskon sebelum memproses perhitungan
+        helper('diskon');
+
         $db = \Config\Database::connect();
         $db->transStart(); 
 
         $subtotal = 0;
+        $total_unit = 0;
+
+        // 1. Ambil total unit (qty) dan subtotal kotor dari seluruh item di cart
         foreach ($cartItems as $item) {
             $subtotal += $item['qty'] * $item['price'];
+            $total_unit += $item['qty'];
         }
 
+        // 2. Panggil helper hitung_diskon untuk mendapatkan nominal potongan Rupiah
+        $nilai_diskon = hitung_diskon($total_unit, $subtotal);
+
         $ongkir = (int) $this->request->getPost('ongkir');
+
+        // Rumus Grand Total: (Subtotal - Diskon) + Ongkir
+        $total_harga = ($subtotal - $nilai_diskon) + $ongkir;
 
         $transaction = [
             'username'    => $this->request->getPost('username'),
             'alamat'      => $this->request->getPost('alamat'),
+            'subtotal'    => $subtotal,      // Menyimpan subtotal sebelum diskon
+            'diskon'      => $nilai_diskon,  // Menyimpan nominal diskon hasil helper ke database
             'ongkir'      => $ongkir,
-            'total_harga' => $subtotal + $ongkir,
+            'total_harga' => $total_harga,   // Grand total akhir setelah dipotong diskon + ongkir
             'status'      => 0, 
         ];
 
@@ -212,9 +237,9 @@ class TransaksiController extends BaseController
             return redirect()->back()->with('error', 'Gagal membuat transaksi');
         }
 
-            //hapus session keranjang belanja 
+        // hapus session keranjang belanja 
         $this->cart->destroy();
-        return redirect()->to(base_url());
+        return redirect()->to(base_url())->with('success', 'Transaksi berhasil disimpan!');
     }
 
     public function history()
