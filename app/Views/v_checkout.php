@@ -48,16 +48,29 @@
                 'readonly' => true]) ?>
         </div>
 
+        <!-- FIELD INPUT KODE KUPON BARU -->
         <div class="col-12">
+            <?= form_label('Kode Kupon', 'kupon_code', ['class' => 'form-label']) ?>
+            <?= form_input([
+                'name'        => 'kupon_code',
+                'id'          => 'kupon_code',
+                'class'       => 'form-control',
+                'placeholder' => 'Masukkan kode kupon jika ada']) ?>
+            <small class="text-muted">Tersedia: HEMAT20, HEMAT30, MEMBER25</small>
+        </div>
+
+        <div class="col-12 mt-3">
             <?= form_submit(
                 'submit',
                 'Buat Pesanan',
-                ['class' => 'btn btn-primary']) ?>
+                ['class' => 'btn btn-primary w-100']) ?>
         </div>
 
         <?= form_close() ?> 
     </div>
+
     <div class="col-lg-6">
+        <h5>Ringkasan Pesanan</h5>
         <table class="table">
         <thead>
             <tr>
@@ -82,7 +95,7 @@
                 endforeach;
             endif;
             ?>
-            <tr>
+            <tr class="border-top">
                 <td colspan="2"></td>
                 <td>Subtotal</td>
                 <td><?= number_to_currency($total, 'IDR') ?></td>
@@ -90,26 +103,32 @@
 
             <tr>
                 <td colspan="2"></td>
-                <td style="color:red">Diskon</td>
-                <td style="color:red">
-                    - <span id="diskon">IDR 0</span>
-                </td>
+                <td style="color:red">Diskon Kupon</td>
+                <td style="color:red">- <span id="diskon_view">IDR 0</span></td>
+            </tr>
+
+            <tr>
+                <td colspan="2"></td>
+                <td>PPN (12%)</td>
+                <td><span id="ppn_view">IDR 0</span></td>
+            </tr>
+
+            <tr>
+                <td colspan="2"></td>
+                <td>Biaya Admin</td>
+                <td><span id="admin_view">IDR 0</span></td>
             </tr>
 
             <tr>
                 <td colspan="2"></td>
                 <td>Ongkir</td>
-                <td>
-                    <span id="ongkir_view">IDR 0</span>
-                </td>
+                <td><span id="ongkir_view">IDR 0</span></td>
             </tr>
 
-            <tr>
+            <tr class="table-light">
                 <td colspan="2"></td>
                 <td><b>Grand Total</b></td>
-                <td>
-                    <b><span id="total"><?= number_to_currency($total, 'IDR') ?></span></b>
-                </td>
+                <td><b><span id="total_view"><?= number_to_currency($total, 'IDR') ?></span></b></td>
             </tr>
         </tbody>
         </table>
@@ -122,36 +141,47 @@
 $(document).ready(function() {
     let ongkir = 0;
     let subtotal = <?= $total ?>;
+    
     hitungTotal();
 
+    // Trigger hitung ulang real-time setiap kali user mengetik kode kupon
+    $("#kupon_code").on('input', function() {
+        hitungTotal();
+    });
+
     function hitungTotal() {
-        let totalUnit = 0;
+        // 1. Perhitungan Diskon Kupon
+        let kupon = $("#kupon_code").val().toUpperCase().trim();
+        let persenDiskon = 0;
+        if (kupon === 'HEMAT20') persenDiskon = 0.20;
+        if (kupon === 'HEMAT30') persenDiskon = 0.30;
+        if (kupon === 'MEMBER25') persenDiskon = 0.25;
+        let diskonKupon = subtotal * persenDiskon;
 
-        <?php if(!empty($items)): ?>
-            <?php foreach ($items as $item) : ?>
-                totalUnit += <?= (int)$item['qty'] ?>;
-            <?php endforeach; ?>
-        <?php endif; ?>
+        // 2. Perhitungan PPN 12%
+        let ppn = subtotal * 0.12;
 
-        let diskon = 0;
-
-        if (totalUnit == 2) {
-            diskon = subtotal * 0.05;
+        // 3. Perhitungan Biaya Admin Berjenjang
+        let biayaAdmin = 0;
+        if (subtotal <= 15000000) {
+            biayaAdmin = subtotal * 0.005;
+        } else if (subtotal > 15000000 && subtotal <= 35000000) {
+            biayaAdmin = subtotal * 0.007;
+        } else {
+            biayaAdmin = subtotal * 0.009;
         }
-        else if (totalUnit >= 3 && totalUnit <= 4) {
-            diskon = subtotal * 0.10;
-        }
-        else if (totalUnit >= 5) {
-            diskon = subtotal * 0.15;
-        }
 
-        let total = subtotal - diskon + ongkir;
+        // 4. Penghitungan Akhir Grand Total
+        let grandTotal = (subtotal - diskonKupon + ppn + biayaAdmin) + ongkir;
 
+        // Inject Hasil ke DOM komponen UI HTML
         $("#ongkir").val(ongkir);
         $("#ongkir_view").text(`IDR ${ongkir.toLocaleString('id-ID')}`);
-        $("#diskon").text(`IDR ${diskon.toLocaleString('id-ID')}`);
-        $("#total").text(`IDR ${total.toLocaleString('id-ID')}`);
-        $("#total_harga").val(total);
+        $("#diskon_view").text(`IDR ${diskonKupon.toLocaleString('id-ID')}`);
+        $("#ppn_view").text(`IDR ${ppn.toLocaleString('id-ID')}`);
+        $("#admin_view").text(`IDR ${biayaAdmin.toLocaleString('id-ID')}`);
+        $("#total_view").text(`IDR ${grandTotal.toLocaleString('id-ID')}`);
+        $("#total_harga").val(grandTotal);
     }
 
     $('#kelurahan').select2({
@@ -187,7 +217,6 @@ $(document).ready(function() {
                 destination: id_kelurahan
             },
             success: function (data) { 
-                // Menambahkan opsi default kosong/pilih layanan terlebih dahulu
                 $("#layanan").append('<option value="0">-- Pilih Layanan Pengiriman --</option>');
                 
                 data.forEach(function (item) {
